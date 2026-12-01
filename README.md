@@ -23,7 +23,7 @@ src/lib/               cliente Supabase, tipos, formatação, agregações
 ### 1. Supabase
 1. Crie uma conta em supabase.com e um projeto novo (região **South America (São Paulo)**).
 2. Crie o banco. Escolha um dos dois caminhos:
-   - **Simples:** abra o *SQL Editor*, cole o conteúdo de `supabase/migrations/20261201000000_init.sql` e clique em *Run*.
+   - **Simples:** abra o *SQL Editor* e rode, em ordem, cada arquivo de `supabase/migrations/`.
    - **Via CLI (recomendado a médio prazo):**
      ```bash
      npx supabase init          # creates supabase/config.toml, keeps migrations/
@@ -47,7 +47,8 @@ git push -u origin main
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `CRON_SECRET` (opcional; qualquer texto aleatório, protege o endpoint do keepalive)
-3. Clique em *Deploy*. Anote a URL final, por exemplo `https://horas-de-estudo.vercel.app`.
+3. Em *Settings > Functions*, escolha a região **São Paulo (gru1)**, a mesma do banco. Isso evita ~120 ms de latência por consulta.
+4. Clique em *Deploy*. Anote a URL final, por exemplo `https://horas-de-estudo.vercel.app`.
 
 ### 4. Ligar o login ao endereço da Vercel
 No Supabase, em *Authentication > URL Configuration*:
@@ -55,7 +56,7 @@ No Supabase, em *Authentication > URL Configuration*:
 - **Redirect URLs:** `https://horas-de-estudo.vercel.app/auth/callback` e `http://localhost:3000/auth/callback`
 
 ### 5. Primeiro acesso e trancar o app
-1. Abra o site, informe seu e-mail e clique no link que chegar.
+1. Abra o site, informe seu e-mail e clique no link que chegar, **no mesmo navegador** em que pediu o link (o fluxo PKCE exige isso).
 2. **Depois do seu primeiro login**, no Supabase, desative a criação de novos usuários (*Authentication > Sign In / Providers > Allow new users to sign up*). A partir daí, só você entra, mesmo que alguém descubra a URL.
 
 > O e-mail padrão do Supabase tem limite de poucos envios por hora. Para uso pessoal é suficiente; a sessão dura semanas.
