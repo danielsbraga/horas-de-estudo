@@ -1,7 +1,8 @@
 import { createClient } from '@/lib/supabase/server'
 import { Timer } from '@/components/Timer'
+import { TodaySessions } from '@/components/TodaySessions'
 import { ACTIVITIES, type DailySummaryRow, type Session, type Subject } from '@/lib/types'
-import { formatDuration, formatLongDate, formatTime, localDay, percent, startOfLocalDayIso } from '@/lib/format'
+import { formatDuration, formatLongDate, localDay, percent, startOfLocalDayIso } from '@/lib/format'
 
 export const dynamic = 'force-dynamic'
 
@@ -73,39 +74,7 @@ export default async function HomePage() {
           ))}
         </div>
 
-        {sessions.length > 0 && (
-          <div className="overflow-x-auto rounded-2xl border border-line bg-white">
-            <table className="w-full min-w-[560px] border-collapse text-sm">
-              <thead>
-                <tr className="text-left text-muted">
-                  {['Início', 'Tipo', 'Matéria', 'Duração', 'Questões'].map((h) => (
-                    <th key={h} className="border-b border-line px-5 py-3.5 font-medium">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {sessions.map((s) => {
-                  const a = ACTIVITIES.find((x) => x.id === s.type)!
-                  return (
-                    <tr key={s.id} className="border-b border-chip last:border-0">
-                      <td className="px-5 py-3.5">{formatTime(s.started_at)}</td>
-                      <td className="px-5 py-3.5 font-semibold" style={{ color: a.color }}>
-                        {a.label}
-                      </td>
-                      <td className="px-5 py-3.5">{(s.subject_id && subjectName.get(s.subject_id)) || 'Sem matéria'}</td>
-                      <td className="px-5 py-3.5">{formatDuration(s.accumulated_seconds)}</td>
-                      <td className="px-5 py-3.5">
-                        {s.type === 'questoes' ? `${s.questions_done} (${s.questions_correct} certas)` : <span className="text-muted">-</span>}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <TodaySessions sessions={sessions} subjectNames={Object.fromEntries(subjectName)} />
       </section>
     </main>
   )

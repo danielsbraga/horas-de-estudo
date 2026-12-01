@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { Nav } from '@/components/Nav'
+import { TimerBar } from '@/components/TimerBar'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -54,6 +55,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </div>
           </header>
         )}
+        {user && <TimerBar />}
         {children}
       </body>
     </html>

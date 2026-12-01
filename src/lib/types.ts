@@ -25,6 +25,16 @@ export type Session = {
   accumulated_seconds: number
   questions_done: number
   questions_correct: number
+  is_manual: boolean
+  target_seconds: number | null
+}
+
+export type Note = {
+  id: string
+  subject_id: string | null
+  body: string
+  created_at: string
+  resolved_at: string | null
 }
 
 export type DailySummaryRow = {
