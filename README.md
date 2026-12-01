@@ -56,8 +56,9 @@ No Supabase, em *Authentication > URL Configuration*:
 - **Redirect URLs:** `https://horas-de-estudo.vercel.app/auth/callback` e `http://localhost:3000/auth/callback`
 
 ### 5. Primeiro acesso e trancar o app
-1. Abra o site, informe seu e-mail e clique no link que chegar, **no mesmo navegador** em que pediu o link (o fluxo PKCE exige isso).
-2. **Depois do seu primeiro login**, no Supabase, desative a criação de novos usuários (*Authentication > Sign In / Providers > Allow new users to sign up*). A partir daí, só você entra, mesmo que alguém descubra a URL.
+1. Abra o site, clique em "Primeiro acesso ou esqueceu a senha? Receber link", informe seu e-mail e abra o link **no mesmo navegador** em que pediu (o fluxo PKCE exige isso).
+2. Em **Conta**, defina uma senha. Daí em diante o login é por e-mail e senha, sem gastar e-mail (o serviço de e-mail embutido do Supabase envia só 2 por hora).
+3. **Depois do seu primeiro login**, no Supabase, desative a criação de novos usuários (*Authentication > Sign In / Providers > Allow new users to sign up*). A partir daí, só você entra, mesmo que alguém descubra a URL.
 
 > O e-mail padrão do Supabase tem limite de poucos envios por hora. Para uso pessoal é suficiente; a sessão dura semanas.
 
