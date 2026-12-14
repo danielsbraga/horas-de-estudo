@@ -82,6 +82,12 @@ export function formatLongDate(day: string) {
   )
 }
 
+/** Hours with one decimal, pt-BR style, for labels on dense charts: 1,5 · 0,8 · 12 */
+export function formatHoursShort(totalSeconds: number) {
+  const hours = Math.round((Math.max(0, totalSeconds) / 3600) * 10) / 10
+  return hours.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+}
+
 export function percent(part: number, total: number) {
   return total > 0 ? Math.round((part / total) * 100) : 0
 }

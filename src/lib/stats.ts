@@ -90,6 +90,20 @@ export function bySubject(rows: DailySummaryRow[]): SubjectRow[] {
   return [...map.values()].sort((a, b) => total(b) - total(a))
 }
 
+/**
+ * Weeks covered by the period, for weekly averages: 30/7 for the month, and for all time
+ * from the first recorded day to today. Anything shorter than a week counts as one week,
+ * so a short history is not extrapolated upwards.
+ */
+export function periodWeeks(rows: DailySummaryRow[], period: Period, today = localDay()) {
+  if (period === 'semana') return 1
+  if (period === 'mes') return 30 / 7
+  const first = rows.reduce<string | null>((min, r) => (min === null || r.day < min ? r.day : min), null)
+  if (!first) return 1
+  const days = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${first}T12:00:00Z`)) / 86_400_000) + 1
+  return Math.max(days, 7) / 7
+}
+
 export function activeDays(rows: DailySummaryRow[]) {
   return new Set(rows.filter((r) => r.seconds > 0).map((r) => r.day)).size
 }
