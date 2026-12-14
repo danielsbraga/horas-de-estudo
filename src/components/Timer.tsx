@@ -51,6 +51,17 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
   activeRef.current = active
   busyRef.current = busy
   panelOpenRef.current = Boolean(closing) || Boolean(reviewing)
+  // Local writes in flight and a counter of writes started. A database read that overlaps
+  // a local write may return the state from before it (e.g. still running after "stop"),
+  // so syncOpenSession drops such reads instead of applying them.
+  const writes = useRef({ seq: 0, pending: 0 })
+  const beginWrite = () => {
+    writes.current.seq++
+    writes.current.pending++
+  }
+  const endWrite = () => {
+    writes.current.pending--
+  }
 
   // Restore local preferences (not stored in the database)
   useEffect(() => {
@@ -82,8 +93,12 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
   // have started, paused, resumed or stopped it). Shows `message` when something changed.
   const syncOpenSession = useCallback(
     async (message: string | null) => {
+      if (writes.current.pending > 0) return
+      const seq = writes.current.seq
       const { data, error } = await supabase.from('sessions').select('*').is('ended_at', null).maybeSingle()
       if (error) return
+      // A local write started while this read was in flight: its result may be outdated
+      if (writes.current.seq !== seq || writes.current.pending > 0) return
       const open = (data as Session | null) ?? null
       const before = activeRef.current
       const changed =
@@ -147,7 +162,12 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
     setBusy(true)
     setError(null)
     setNotice(null)
-    const { data, error } = await supabase.rpc(fn, args)
+    beginWrite()
+    const { data, error } = await supabase.rpc(fn, args).then(
+      (result) => result,
+      (thrown: unknown) => ({ data: null, error: { code: '', message: String(thrown) } }),
+    )
+    endWrite()
     setBusy(false)
     if (error) {
       if (error.code === '23505') {
@@ -228,6 +248,7 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
   async function discard() {
     if (!active) return
     setBusy(true)
+    beginWrite()
     // Only an open session can be discarded: if another device already stopped and
     // saved it, deleting by id alone would erase the saved session
     const { data, error } = await supabase
@@ -236,6 +257,7 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
       .eq('id', active.id)
       .is('ended_at', null)
       .select('id')
+    endWrite()
     setBusy(false)
     if (error) return setError(error.message)
     if (!data || data.length === 0) {
@@ -249,7 +271,9 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
     const d = Math.max(0, done)
     const c = Math.min(Math.max(0, correct), d)
     apply({ ...target, questions_done: d, questions_correct: c })
+    beginWrite()
     const { error } = await supabase.from('sessions').update({ questions_done: d, questions_correct: c }).eq('id', target.id)
+    endWrite()
     if (error) {
       apply(target)
       setError(error.message)

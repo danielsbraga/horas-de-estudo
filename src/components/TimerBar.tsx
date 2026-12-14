@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -24,9 +24,13 @@ export function TimerBar() {
   const [clockOffset, setClockOffset] = useState(0)
   const [busy, setBusy] = useState(false)
   const hidden = HIDDEN_ON.includes(pathname) || pathname.startsWith('/auth')
+  // Counts pause/resume clicks: a read that overlaps one may return the state from before it
+  const writeSeq = useRef(0)
 
   const load = useCallback(async () => {
+    const seq = writeSeq.current
     const { data } = await supabase.from('sessions').select('*, subjects(name)').is('ended_at', null).maybeSingle()
+    if (writeSeq.current !== seq) return
     setSession((data as OpenSession | null) ?? null)
   }, [supabase])
 
@@ -78,6 +82,7 @@ export function TimerBar() {
   async function toggle() {
     if (!session) return
     setBusy(true)
+    writeSeq.current++
     const { data } = await supabase.rpc(running ? 'pause_session' : 'resume_session', { p_id: session.id })
     setBusy(false)
     // No row matched (changed elsewhere): the API returns an all-null object, so re-read instead
