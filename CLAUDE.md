@@ -22,7 +22,7 @@ npx supabase start  # local Postgres + Auth in Docker, for testing migrations
 ```
 supabase/migrations/   versioned schema; one new file per change, applied in filename order
 src/app/               routes: / (timer), /estatisticas, /anotacoes, /registrar, /conta, /login, /auth/callback, /api/keepalive
-src/components/        Timer, TimerBar, TodaySessions, ManualEntryForm, NotesBoard, SubjectPicker, NumberField, Nav
+src/components/        Timer, TimerBar, TodaySessions, ManualEntryForm, NotesBoard, SubjectPicker, NumberField, DurationAdjuster, Nav
 src/lib/               supabase clients, types, format (dates/durations), session (elapsed math), sound, stats
 src/middleware.ts      auth gate and session refresh
 ```
@@ -36,6 +36,7 @@ Do not break these without an explicit decision from the user.
 - **At most one open session per user** (partial unique index). Stopwatch and countdown are two views of the same session, not two sessions. Mode, type, subject and duration are locked while a session is open.
 - **A countdown never records more than its target**: pause and stop cap `accumulated_seconds` at `target_seconds`.
 - **Manual entries** go through `log_manual_session` (validates duration and rejects sessions ending in the future) and are flagged `is_manual`.
+- **Duration corrections** go through `adjust_session_duration`: finished sessions only, and the new duration can only be lower than the recorded one (never inflates time). A stopwatch running 3h or more (`LONG_SESSION_SECONDS` in `lib/session.ts`) shows a warning and asks to review the duration on stop.
 - **Every table has RLS** with `user_id = auth.uid()` and `user_id default auth.uid()`. Functions are `security invoker` with `set search_path = ''` and fully qualified names. Views use `security_invoker = true`.
 - **Days are Brazil local days** (`America/Sao_Paulo`). `daily_summary` aggregates finished sessions per day, type and subject; stats read from it.
 - **`TimerBar` lives in the root layout**, so every page shows the open session except the timer page itself. New pages get it automatically; do not add it per page. Pages to hide it on are listed in `HIDDEN_ON` in `TimerBar.tsx`.

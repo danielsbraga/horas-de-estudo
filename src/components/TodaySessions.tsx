@@ -1,10 +1,11 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { activity, type Session } from '@/lib/types'
 import { formatDuration, formatTime } from '@/lib/format'
+import { DurationAdjuster } from './DurationAdjuster'
 import { NumberField } from './NumberField'
 
 type Props = {
@@ -12,12 +13,25 @@ type Props = {
   subjectNames: Record<string, string>
 }
 
-// Today's finished sessions; Questions rows can have their counts corrected afterwards
+// Today's finished sessions: durations can be lowered, Questions counts corrected, rows deleted
 export function TodaySessions({ sessions, subjectNames }: Props) {
   const supabase = useMemo(() => createClient(), [])
   const router = useRouter()
   const [editing, setEditing] = useState<{ id: string; done: number; correct: number } | null>(null)
+  const [adjusting, setAdjusting] = useState<string | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  async function remove(id: string) {
+    setBusy(true)
+    setError(null)
+    const { error } = await supabase.from('sessions').delete().eq('id', id)
+    setBusy(false)
+    if (error) return setError(error.message)
+    setConfirmDelete(null)
+    router.refresh()
+  }
 
   async function save() {
     if (!editing) return
@@ -37,7 +51,7 @@ export function TodaySessions({ sessions, subjectNames }: Props) {
 
   return (
     <div className="overflow-x-auto rounded-2xl border border-line bg-white">
-      <table className="w-full min-w-[640px] border-collapse text-sm">
+      <table className="w-full min-w-[760px] border-collapse text-sm">
         <thead>
           <tr className="text-left text-muted">
             {['Início', 'Tipo', 'Matéria', 'Duração', 'Questões'].map((h) => (
@@ -45,6 +59,9 @@ export function TodaySessions({ sessions, subjectNames }: Props) {
                 {h}
               </th>
             ))}
+            <th className="border-b border-line px-5 py-3.5 font-medium">
+              <span className="sr-only">Ações</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -52,7 +69,8 @@ export function TodaySessions({ sessions, subjectNames }: Props) {
             const a = activity(s.type)
             const isEditing = editing?.id === s.id
             return (
-              <tr key={s.id} className="border-b border-chip align-middle last:border-0">
+              <Fragment key={s.id}>
+              <tr className="border-b border-chip align-middle last:border-0">
                 <td className={cell}>
                   {formatTime(s.started_at)}
                   {s.is_manual && (
@@ -103,7 +121,73 @@ export function TodaySessions({ sessions, subjectNames }: Props) {
                     </span>
                   )}
                 </td>
+                <td className={`${cell} whitespace-nowrap text-right`}>
+                  {confirmDelete === s.id ? (
+                    <div role="alertdialog" aria-label="Confirmar exclusão" className="flex items-center justify-end gap-2">
+                      <span className="text-[13px] text-[#8C1D18]">Excluir esta sessão?</span>
+                      <button
+                        onClick={() => remove(s.id)}
+                        disabled={busy}
+                        className="min-h-11 rounded-lg bg-[#B3261E] px-3 text-[13px] font-semibold text-white disabled:opacity-60"
+                      >
+                        Excluir
+                      </button>
+                      <button
+                        onClick={() => setConfirmDelete(null)}
+                        className="min-h-11 rounded-lg border border-[#DADAD6] bg-white px-3 text-[13px] font-semibold"
+                      >
+                        Manter
+                      </button>
+                    </div>
+                  ) : (
+                    adjusting !== s.id && (
+                      <div className="flex justify-end gap-1">
+                        {s.accumulated_seconds > 60 && (
+                          <button
+                            onClick={() => {
+                              setConfirmDelete(null)
+                              setAdjusting(s.id)
+                            }}
+                            className="min-h-11 rounded-lg px-2.5 text-[13px] font-semibold text-[#2F5BEA] hover:bg-chip"
+                          >
+                            Corrigir duração
+                          </button>
+                        )}
+                        <button
+                          onClick={() => {
+                            setAdjusting(null)
+                            setConfirmDelete(s.id)
+                          }}
+                          className="min-h-11 rounded-lg px-2.5 text-[13px] font-semibold text-[#B3261E] hover:bg-chip"
+                        >
+                          Excluir
+                        </button>
+                      </div>
+                    )
+                  )}
+                </td>
               </tr>
+              {adjusting === s.id && (
+                <tr className="border-b border-chip bg-ground last:border-0">
+                  <td colSpan={6} className="px-5 py-4">
+                    <div className="flex flex-col gap-2">
+                      <span className="text-[13px] font-medium text-muted">
+                        Duração real (no máximo {formatDuration(s.accumulated_seconds)})
+                      </span>
+                      <DurationAdjuster
+                        id={`duration-${s.id}`}
+                        session={s}
+                        onSaved={() => {
+                          setAdjusting(null)
+                          router.refresh()
+                        }}
+                        onCancel={() => setAdjusting(null)}
+                      />
+                    </div>
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             )
           })}
         </tbody>

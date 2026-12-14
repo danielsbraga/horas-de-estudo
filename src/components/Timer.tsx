@@ -6,8 +6,9 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { ACTIVITIES, activity, type ActivityType, type Session, type Subject } from '@/lib/types'
 import { formatClock, formatDuration } from '@/lib/format'
-import { elapsedSeconds, remainingSeconds } from '@/lib/session'
+import { elapsedSeconds, isLongStopwatch, remainingSeconds } from '@/lib/session'
 import { chimeOnce, playChime, setSoundEnabled, soundEnabled, unlockAudio } from '@/lib/sound'
+import { DurationAdjuster } from './DurationAdjuster'
 import { NumberField } from './NumberField'
 import { SubjectPicker } from './SubjectPicker'
 
@@ -39,6 +40,7 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [doneMessage, setDoneMessage] = useState<string | null>(null)
   const [closing, setClosing] = useState<Session | null>(null)
+  const [reviewing, setReviewing] = useState<Session | null>(null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const finishing = useRef(false)
 
@@ -79,7 +81,8 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
   const shownSeconds = isTimer ? (remaining ?? targetMin * 60) : elapsed
   const currentType = active?.type ?? type
   const current = activity(currentType)
-  const locked = Boolean(active) || Boolean(closing)
+  const locked = Boolean(active) || Boolean(closing) || Boolean(reviewing)
+  const longRunning = active ? isLongStopwatch(active, elapsed) : false
 
   useEffect(() => {
     document.title = active ? `${formatClock(shownSeconds)} · ${current.label}` : 'Horas de Estudo'
@@ -104,7 +107,10 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
       if (!stopped) return
       setActive(null)
       setConfirmDiscard(false)
-      if (stopped.type === 'questoes') {
+      // A long stopwatch was probably forgotten: confirm the duration before anything else
+      if (isLongStopwatch(stopped, stopped.accumulated_seconds)) {
+        setReviewing(stopped)
+      } else if (stopped.type === 'questoes') {
         setClosing(stopped)
       } else if (reachedTarget) {
         setDoneMessage(`Tempo esgotado. A sessão de ${formatDuration(stopped.accumulated_seconds)} foi salva.`)
@@ -123,6 +129,15 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
     chimeOnce(active.id)
     void finish(active, true)
   }, [active, remaining, finish])
+
+  function finishReview(session: Session) {
+    setReviewing(null)
+    if (session.type === 'questoes') {
+      setClosing(session)
+    } else {
+      router.refresh()
+    }
+  }
 
   async function start() {
     if (isTimer && sound) unlockAudio()
@@ -353,6 +368,37 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
         </div>
       )}
 
+      {longRunning && active && (
+        <div role="status" className="flex max-w-[520px] flex-col gap-1 rounded-[14px] bg-[#FFF4E5] px-4.5 py-3.5 text-[15px] text-[#7A3E00]">
+          <strong>Ainda está estudando?</strong>
+          <span className="text-sm">
+            O cronômetro está ligado há {formatDuration(elapsed)}. Se esqueceu ligado, pare a sessão e corrija a duração em seguida.
+          </span>
+        </div>
+      )}
+
+      {reviewing && (
+        <div
+          role="dialog"
+          aria-labelledby="review-title"
+          className="flex w-full max-w-[520px] flex-col gap-3.5 rounded-2xl border border-[#F3D9B5] bg-[#FFF9F0] p-5"
+        >
+          <strong id="review-title" className="text-[17px]">
+            Esta sessão ficou com {formatDuration(reviewing.accumulated_seconds)}. Está certo?
+          </strong>
+          <span className="text-sm leading-normal text-[#3C4043]">
+            Se o cronômetro ficou ligado sem você estudar, informe a duração real. Ela só pode ser menor que a registrada.
+          </span>
+          <DurationAdjuster
+            id="review-duration"
+            session={reviewing}
+            onSaved={finishReview}
+            onCancel={() => finishReview(reviewing)}
+            cancelLabel="Está certo"
+          />
+        </div>
+      )}
+
       {active && currentType === 'questoes' && (
         <div className="flex flex-wrap justify-center gap-4">
           <Counter
@@ -425,7 +471,7 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
         </div>
       )}
 
-      {!closing && (
+      {!closing && !reviewing && (
         <div className="flex flex-wrap justify-center gap-3">
           {active ? (
             <>

@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { activity, type Session } from '@/lib/types'
 import { formatClock } from '@/lib/format'
-import { elapsedSeconds, remainingSeconds } from '@/lib/session'
+import { elapsedSeconds, isLongStopwatch, remainingSeconds } from '@/lib/session'
 import { chimeOnce } from '@/lib/sound'
 
 type OpenSession = Session & { subjects: { name: string } | null }
@@ -67,6 +67,7 @@ export function TimerBar() {
   const running = Boolean(session.resumed_at)
   const shown = remaining ?? elapsedSeconds(session, serverNow)
   const label = `${activity(session.type).label} · ${session.subjects?.name ?? 'Sem matéria'}`
+  const longRunning = isLongStopwatch(session, shown)
 
   async function toggle() {
     if (!session) return
@@ -76,7 +77,7 @@ export function TimerBar() {
     if (data) setSession({ ...(data as Session), subjects: session.subjects })
   }
 
-  const tone = timeUp
+  const tone = timeUp || longRunning
     ? 'border-[#F3D9B5] bg-[#FFF4E5]'
     : running
       ? 'border-[#D9E0FA] bg-[#EEF1FD]'
@@ -89,7 +90,11 @@ export function TimerBar() {
         <span className="text-sm font-semibold">{label}</span>
         <span className="font-mono text-lg font-semibold tabular-nums">{formatClock(shown)}</span>
         <span className="text-[13px] text-muted">
-          {timeUp ? 'tempo esgotado' : `${remaining !== null ? 'restante · ' : ''}${running ? 'em andamento' : 'pausado'}`}
+          {timeUp
+            ? 'tempo esgotado'
+            : longRunning
+              ? 'ligado há muito tempo · ainda está estudando?'
+              : `${remaining !== null ? 'restante · ' : ''}${running ? 'em andamento' : 'pausado'}`}
         </span>
         <div className="ml-auto flex gap-2">
           {!timeUp && (
