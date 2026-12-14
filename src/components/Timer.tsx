@@ -42,7 +42,15 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
   const [closing, setClosing] = useState<Session | null>(null)
   const [reviewing, setReviewing] = useState<Session | null>(null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
   const finishing = useRef(false)
+  // Latest values for the focus handler, which is registered once
+  const activeRef = useRef(active)
+  const busyRef = useRef(busy)
+  const panelOpenRef = useRef(false)
+  activeRef.current = active
+  busyRef.current = busy
+  panelOpenRef.current = Boolean(closing) || Boolean(reviewing)
 
   // Restore local preferences (not stored in the database)
   useEffect(() => {
@@ -59,7 +67,7 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
   }, [initialActive])
 
   // Align the display with the database clock, which is the source of truth
-  useEffect(() => {
+  const alignClock = useCallback(() => {
     const sentAt = Date.now()
     supabase.rpc('server_now').then(({ data }) => {
       if (!data) return
@@ -67,6 +75,53 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
       setClockOffset(new Date(data as string).getTime() + roundTrip / 2 - Date.now())
     })
   }, [supabase])
+
+  useEffect(() => alignClock(), [alignClock])
+
+  // Replace the local session with the one in the database (another tab or device may
+  // have started, paused, resumed or stopped it). Shows `message` when something changed.
+  const syncOpenSession = useCallback(
+    async (message: string | null) => {
+      const { data, error } = await supabase.from('sessions').select('*').is('ended_at', null).maybeSingle()
+      if (error) return
+      const open = (data as Session | null) ?? null
+      const before = activeRef.current
+      const changed =
+        (before?.id ?? null) !== (open?.id ?? null) ||
+        before?.resumed_at !== open?.resumed_at ||
+        before?.accumulated_seconds !== open?.accumulated_seconds
+      if (!changed && !message) return
+      setActive(open)
+      setConfirmDiscard(false)
+      if (open) {
+        setType(open.type)
+        setSubjectId(open.subject_id ?? '')
+        setClock(open.target_seconds ? 'temporizador' : 'cronometro')
+        if (open.target_seconds) setTargetMin(open.target_seconds / 60)
+      }
+      setNotice(message ?? 'A sessão foi alterada em outra aba ou aparelho. A tela foi atualizada.')
+      // Today's list changes only when a session started or ended elsewhere; refreshing
+      // otherwise would also reset the tab title while paused
+      if ((before?.id ?? null) !== (open?.id ?? null)) router.refresh()
+    },
+    [supabase, router],
+  )
+
+  // Coming back to the tab: re-read the session and the clock
+  useEffect(() => {
+    function onReturn() {
+      if (document.visibilityState !== 'visible') return
+      if (busyRef.current || finishing.current || panelOpenRef.current) return
+      alignClock()
+      void syncOpenSession(null)
+    }
+    window.addEventListener('focus', onReturn)
+    document.addEventListener('visibilitychange', onReturn)
+    return () => {
+      window.removeEventListener('focus', onReturn)
+      document.removeEventListener('visibilitychange', onReturn)
+    }
+  }, [alignClock, syncOpenSession])
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 250)
@@ -91,13 +146,26 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
   async function rpc(fn: string, args: Record<string, unknown>) {
     setBusy(true)
     setError(null)
+    setNotice(null)
     const { data, error } = await supabase.rpc(fn, args)
     setBusy(false)
     if (error) {
-      setError(error.message)
+      if (error.code === '23505') {
+        // Unique open-session index: a session is already running elsewhere
+        await syncOpenSession('Já existe uma sessão em andamento, iniciada em outra aba ou aparelho. A tela foi atualizada.')
+      } else {
+        setError(error.message)
+      }
       return null
     }
-    return data as Session | null
+    // No row matched (already paused, resumed or stopped elsewhere): the API returns
+    // an object with every field null instead of null
+    const session = data as Session | null
+    if (!session?.id) {
+      await syncOpenSession('Esta sessão já tinha sido alterada em outra aba ou aparelho. A tela foi atualizada.')
+      return null
+    }
+    return session
   }
 
   const finish = useCallback(
@@ -160,9 +228,19 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
   async function discard() {
     if (!active) return
     setBusy(true)
-    const { error } = await supabase.from('sessions').delete().eq('id', active.id)
+    // Only an open session can be discarded: if another device already stopped and
+    // saved it, deleting by id alone would erase the saved session
+    const { data, error } = await supabase
+      .from('sessions')
+      .delete()
+      .eq('id', active.id)
+      .is('ended_at', null)
+      .select('id')
     setBusy(false)
     if (error) return setError(error.message)
+    if (!data || data.length === 0) {
+      return syncOpenSession('Esta sessão já tinha sido encerrada em outra aba ou aparelho e foi mantida.')
+    }
     setActive(null)
     setConfirmDiscard(false)
   }
@@ -355,6 +433,18 @@ export function Timer({ subjects: initialSubjects, initialActive }: Props) {
           </div>
         )}
       </div>
+
+      {notice && (
+        <div role="status" className="flex max-w-[520px] flex-wrap items-center gap-3 rounded-[14px] bg-[#EEF1FD] px-4.5 py-3.5 text-[15px] text-[#1E3FB0]">
+          <span className="flex-1">{notice}</span>
+          <button
+            onClick={() => setNotice(null)}
+            className="min-h-11 rounded-lg border border-[#C5D0F5] bg-white px-3 text-[13px] font-semibold"
+          >
+            Ok
+          </button>
+        </div>
+      )}
 
       {doneMessage && (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-[14px] bg-[#FFF4E5] px-4.5 py-3.5 text-[15px] text-[#7A3E00]">

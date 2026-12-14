@@ -34,9 +34,15 @@ export function TimerBar() {
   useEffect(() => {
     if (hidden) return
     void load()
-    const onFocus = () => void load()
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') void load()
+    }
     window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onFocus)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onFocus)
+    }
   }, [hidden, pathname, load])
 
   useEffect(() => {
@@ -74,7 +80,12 @@ export function TimerBar() {
     setBusy(true)
     const { data } = await supabase.rpc(running ? 'pause_session' : 'resume_session', { p_id: session.id })
     setBusy(false)
-    if (data) setSession({ ...(data as Session), subjects: session.subjects })
+    // No row matched (changed elsewhere): the API returns an all-null object, so re-read instead
+    if ((data as Session | null)?.id) {
+      setSession({ ...(data as Session), subjects: session.subjects })
+    } else {
+      void load()
+    }
   }
 
   const tone = timeUp || longRunning
