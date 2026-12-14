@@ -4,17 +4,29 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { ACTIVITIES, activity, type ActivityType, type Subject } from '@/lib/types'
-import { formatDuration, localDay } from '@/lib/format'
+import { formatDuration, localDay, startOfLocalDayIso } from '@/lib/format'
 import { NumberField } from './NumberField'
 import { SubjectPicker } from './SubjectPicker'
 
 const QUICK = [25, 30, 50, 60]
 
-/** Start time for the entry: the given local time, or "ending now" for today, or noon for a past day */
+/**
+ * Start time for the entry: the given local time; for today without a time, "ending now"
+ * but never before today's midnight (stats count a session on the day it starts, so an
+ * earlier start would land on yesterday); noon for a past day.
+ */
 function startedAt(day: string, time: string, seconds: number) {
   if (time) return new Date(`${day}T${time}:00-03:00`)
-  if (day === localDay()) return new Date(Date.now() - seconds * 1000)
+  if (day === localDay()) {
+    const midnight = new Date(startOfLocalDayIso(day)).getTime()
+    return new Date(Math.max(Date.now() - seconds * 1000, midnight))
+  }
   return new Date(`${day}T12:00:00-03:00`)
+}
+
+/** Seconds elapsed since today's local midnight */
+function secondsSinceMidnight() {
+  return Math.floor((Date.now() - new Date(startOfLocalDayIso(localDay())).getTime()) / 1000)
 }
 
 export function ManualEntryForm({ subjects: initialSubjects }: { subjects: Subject[] }) {
@@ -38,6 +50,11 @@ export function ManualEntryForm({ subjects: initialSubjects }: { subjects: Subje
   async function save() {
     setError(null)
     if (seconds < 60) return setError('Informe uma duração de pelo menos 1 minuto.')
+    if (day === localDay() && !time && seconds > secondsSinceMidnight() + 60) {
+      return setError(
+        `Hoje só se passaram ${formatDuration(secondsSinceMidnight())} desde a meia-noite. Para uma sessão maior, informe o horário de início ou escolha o dia anterior.`,
+      )
+    }
     const start = startedAt(day, time, seconds)
     if (start.getTime() + seconds * 1000 > Date.now() + 60_000) {
       return setError('A sessão não pode terminar no futuro. Confira a data e o horário de início.')
