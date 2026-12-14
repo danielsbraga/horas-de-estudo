@@ -28,9 +28,46 @@ export function addDays(day: string, n: number) {
   return d.toISOString().slice(0, 10)
 }
 
-/** Start of a local day as an ISO timestamp (Brazil has no DST since 2019) */
+const zoneParts = new Intl.DateTimeFormat('en-US', {
+  timeZone: TIME_ZONE,
+  hourCycle: 'h23',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+})
+
+/** The wall clock in TIME_ZONE at `instant`, read as if it were UTC (ms) */
+function wallClockMs(instant: number) {
+  const parts = zoneParts.formatToParts(new Date(instant))
+  const get = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)!.value)
+  return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'))
+}
+
+/**
+ * The instant when the wall clock in TIME_ZONE shows `day` (YYYY-MM-DD) at `time` (HH:MM).
+ * Uses the zone's real offset on that date, so it stays right if daylight saving time
+ * returns. A time skipped by a DST jump resolves to the first valid instant after it.
+ */
+export function localDateTime(day: string, time = '00:00') {
+  const [y, mo, d] = day.split('-').map(Number)
+  const [h, mi] = time.split(':').map(Number)
+  const wall = Date.UTC(y, mo - 1, d, h, mi)
+  // Offset guess from the wall time, then refined with the offset at the guessed instant
+  const first = wall - (wallClockMs(wall) - wall)
+  const second = wall - (wallClockMs(first) - first)
+  for (const candidate of [second, first]) {
+    if (wallClockMs(candidate) === wall) return new Date(candidate)
+  }
+  // The wall time does not exist (clocks jumped forward): take the later candidate
+  return new Date(Math.max(first, second))
+}
+
+/** Start of a local day as an ISO timestamp */
 export function startOfLocalDayIso(day: string) {
-  return new Date(`${day}T00:00:00-03:00`).toISOString()
+  return localDateTime(day).toISOString()
 }
 
 export function formatTime(iso: string) {

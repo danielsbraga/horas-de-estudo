@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { ACTIVITIES, activity, type ActivityType, type Subject } from '@/lib/types'
-import { formatDuration, localDay, startOfLocalDayIso } from '@/lib/format'
+import { formatDuration, localDateTime, localDay, startOfLocalDayIso } from '@/lib/format'
 import { NumberField } from './NumberField'
 import { SubjectPicker } from './SubjectPicker'
 
@@ -16,12 +16,12 @@ const QUICK = [25, 30, 50, 60]
  * earlier start would land on yesterday); noon for a past day.
  */
 function startedAt(day: string, time: string, seconds: number) {
-  if (time) return new Date(`${day}T${time}:00-03:00`)
+  if (time) return localDateTime(day, time)
   if (day === localDay()) {
     const midnight = new Date(startOfLocalDayIso(day)).getTime()
     return new Date(Math.max(Date.now() - seconds * 1000, midnight))
   }
-  return new Date(`${day}T12:00:00-03:00`)
+  return localDateTime(day, '12:00')
 }
 
 /** Seconds elapsed since today's local midnight */
